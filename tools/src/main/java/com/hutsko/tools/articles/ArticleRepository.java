@@ -95,6 +95,38 @@ public class ArticleRepository {
         Map<String, Long> counts = new LinkedHashMap<>();
         connector.query("select fetch_status, count(*) from articles group by 1 order by 1",
                 rs -> counts.put(rs.getString(1), rs.getLong(2)));
+        connector.query("select count(*) from articles where fetch_status = 'ok' and reactions_fetched_at is null",
+                rs -> counts.put("ok_without_reactions", rs.getLong(1)));
         return counts;
+    }
+
+    /**
+     * Fetched articles that still have no ShareThis counters (never fetched or failed with attempts left).
+     */
+    public List<String> nextWithoutReactions(int limit, int maxAttempts, Integer fromYear, Integer toYear) {
+        String sql = "select url from articles"
+                + " where fetch_status = ? and reactions_fetched_at is null and reactions_attempts < ?"
+                + "   and (?::int is null or extract(year from published_date) >= ?::int)"
+                + "   and (?::int is null or extract(year from published_date) <= ?::int)"
+                + " order by published_date, url limit ?";
+        return connector.query(sql, rs -> rs.getString(1),
+                STATUS_OK, maxAttempts, fromYear, fromYear, toYear, toYear, limit);
+    }
+
+    public void saveReactions(String url, SharethisCounts c) {
+        String sql = "update articles set"
+                + " reactions_total = ?, reaction_like = ?, reaction_love = ?, reaction_lol = ?,"
+                + " reaction_wow = ?, reaction_sad = ?, reaction_angry = ?,"
+                + " share_clicks_total = ?, share_clicks = ?::jsonb, sharethis_raw = ?::jsonb,"
+                + " reactions_fetched_at = now(), reactions_attempts = reactions_attempts + 1, reactions_error = null"
+                + " where url = ?";
+        connector.update(sql, c.getReactionsTotal(), c.getLike(), c.getLove(), c.getLol(), c.getWow(), c.getSad(),
+                c.getAngry(), c.getShareClicksTotal(), c.getShareClicksJson(), c.getRawJson(), url);
+    }
+
+    public void markReactionsFailed(String url, String error) {
+        String truncated = error == null ? null : error.substring(0, Math.min(error.length(), 1_000));
+        connector.update("update articles set reactions_attempts = reactions_attempts + 1, reactions_error = ? where url = ?",
+                truncated, url);
     }
 }

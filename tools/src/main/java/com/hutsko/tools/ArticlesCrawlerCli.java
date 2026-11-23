@@ -19,9 +19,11 @@ import java.util.Arrays;
  *   --to YEAR            last year to collect (default: no upper bound)
  *   --sections a,b,c     sections (default people,tech,auto,realt,money)
  *   --pause-ms N         pause between HTTP requests (default 1000)
- *   --limit N            stop after N article pages (default: no limit)
+ *   --limit N            stop each phase after N articles (default: no limit)
  *   --discover-only      only read sitemaps and insert pending rows
- *   --enrich-only        only fetch pending article pages
+ *   --enrich-only        only fetch pending article pages (with their reactions)
+ *   --reactions-only     only fill ShareThis reactions for already fetched articles
+ *   --no-reactions       skip ShareThis reactions
  * </pre>
  * Database connection comes from {@code db.*} system properties / {@code DB_*} env vars (see DatabaseConfig).
  * Safe to stop (Ctrl+C) and rerun: progress is kept in the {@code articles} table.
@@ -63,6 +65,14 @@ public class ArticlesCrawlerCli {
                     break;
                 case "--enrich-only":
                     o.discover = false;
+                    break;
+                case "--reactions-only":
+                    o.discover = false;
+                    o.enrich = false;
+                    o.reactions = true;
+                    break;
+                case "--no-reactions":
+                    o.reactions = false;
                     break;
                 default:
                     throw new IllegalArgumentException("Unknown option: " + arg);

@@ -45,11 +45,15 @@ Articles crawler (onliner.by news, every article listed in the section sitemaps)
      Only sitemap-listed articles are collected. tech and auto sitemaps hold max 50,000 URLs each, so their oldest
      articles (roughly before 2012-2013) are not included;
    - enrich: fetches each article page and stores post_id, title, published_at, authors, categories, tags,
-     article_type, word_count, views, image_url, is_special and the raw `page_meta` JSON.
+     article_type, word_count, views, image_url, is_special and the raw `page_meta` JSON;
+   - reactions: user reactions from the ShareThis block under each article
+     (`https://count-server.sharethis.com/v2.0/get_counts?url=...`): reactions_total, reaction_like / love / lol /
+     wow / sad / angry, share_clicks_total and share_clicks (jsonb per network). Fetched together with each page;
+     a backfill pass fills articles fetched before (or without) reactions.
 2. Run (without `-q`, otherwise Maven hides the crawler's progress logs):
    mvn -DskipTests -pl tools exec:java -Dexec.mainClass=com.hutsko.tools.ArticlesCrawlerCli -Dexec.args=""
    Options: `--from YEAR` / `--to YEAR` (default: all years), `--sections people,tech`, `--pause-ms 1000` (delay between requests), `--limit N` (trial runs),
-   `--discover-only`, `--enrich-only`.
+   `--discover-only`, `--enrich-only`, `--reactions-only` (backfill only), `--no-reactions`.
 3. Resumable: progress is stored per row (`fetch_status`: pending | ok | not_found | error; errors are retried up to 3 times).
    Stop with Ctrl+C and rerun the same command to continue.
 4. At the default 1 request/second, fetching all ~194k pages takes roughly 2.5-3 days (resumable).

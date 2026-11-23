@@ -33,7 +33,9 @@ public class ArticlesCrawler implements Runnable {
         public int maxAttempts = 3;
         public boolean discover = true;
         public boolean enrich = true;
-        /** Stop after this many page fetches (0 = no limit); handy for trial runs. */
+        /** Fetch ShareThis reaction/share counters (with each page, plus a backfill pass for already fetched rows). */
+        public boolean reactions = true;
+        /** Stop each phase after this many articles (0 = no limit); handy for trial runs. */
         public int limit = 0;
     }
 
@@ -61,6 +63,9 @@ public class ArticlesCrawler implements Runnable {
             }
             if (options.enrich) {
                 enrich();
+            }
+            if (options.reactions) {
+                backfillReactions();
             }
             log.info("Done. Article status counts: {}", repository.statusCounts());
         } catch (InterruptedException e) {
@@ -126,6 +131,10 @@ public class ArticlesCrawler implements Runnable {
             int status = result.getStatus();
             if (status == 200) {
                 repository.saveFetched(url, status, ArticlePageParser.parse(result.getBody(), url));
+                if (options.reactions) {
+                    // Different host (ShareThis), so no extra pause: each host still sees <= 1 request per pause.
+                    fetchReactions(url);
+                }
             } else if (status == 404 || status == 410) {
                 repository.markFailed(url, ArticleRepository.STATUS_NOT_FOUND, status, null);
             } else {
@@ -134,6 +143,42 @@ public class ArticlesCrawler implements Runnable {
         } catch (java.io.IOException | RuntimeException e) {
             log.warn("Failed to process {}: {}", url, e.toString());
             repository.markFailed(url, ArticleRepository.STATUS_ERROR, null, e.toString());
+        }
+    }
+
+    /** Fills ShareThis counters for fetched articles that do not have them yet. */
+    private void backfillReactions() throws InterruptedException {
+        int done = 0;
+        while (!shouldStop()) {
+            List<String> urls = repository.nextWithoutReactions(FETCH_BATCH, options.maxAttempts, options.fromYear, options.toYear);
+            if (urls.isEmpty()) {
+                return;
+            }
+            for (String url : urls) {
+                if (shouldStop() || (options.limit > 0 && done >= options.limit)) {
+                    return;
+                }
+                fetchReactions(url);
+                done++;
+                if (done % PROGRESS_EVERY == 0) {
+                    log.info("Reactions backfilled for {} articles. Status counts: {}", done, repository.statusCounts());
+                }
+                Thread.sleep(options.pauseMillis);
+            }
+        }
+    }
+
+    private void fetchReactions(String url) throws InterruptedException {
+        try {
+            PageFetcher.Result result = fetcher.get(SharethisCountsParser.requestUrl(url));
+            if (result.getStatus() != 200) {
+                repository.markReactionsFailed(url, "HTTP " + result.getStatus());
+                return;
+            }
+            repository.saveReactions(url, SharethisCountsParser.parse(result.getBody()));
+        } catch (java.io.IOException | RuntimeException e) {
+            log.warn("Failed to fetch reactions for {}: {}", url, e.toString());
+            repository.markReactionsFailed(url, e.toString());
         }
     }
 
