@@ -35,6 +35,13 @@ public final class ArticlePageParser {
             details.postId = parseLong(container.attr("data-post-id"));
             details.special = "1".equals(container.attr("data-special-article"));
         }
+        if (details.postId == null) {
+            // Older (2020-era) layout: the id only appears on polls / the hidden view counter.
+            Element withId = doc.selectFirst("[data-post-id], .news_view_count[news_id]");
+            if (withId != null) {
+                details.postId = parseLong(withId.hasAttr("data-post-id") ? withId.attr("data-post-id") : withId.attr("news_id"));
+            }
+        }
 
         JsonNode meta = readPageMeta(doc);
         if (meta != null) {
@@ -70,15 +77,36 @@ public final class ArticlePageParser {
 
     private static JsonNode readPageMeta(Document doc) {
         Element script = doc.selectFirst("script#page-meta");
-        if (script == null) {
+        String json = script == null ? null : script.data();
+        if (json == null) {
+            json = legacyOntheData(doc);
+        }
+        if (json == null) {
             return null;
         }
         try {
-            JsonNode node = MAPPER.readTree(script.data());
+            JsonNode node = MAPPER.readTree(json);
             return node != null && node.isObject() ? node : null;
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /** Older layout: {@code <script>window.ONTHE_DATA = {...};</script>} carries the same fields. */
+    private static String legacyOntheData(Document doc) {
+        for (Element script : doc.select("script:not([src])")) {
+            String data = script.data();
+            int marker = data.indexOf("window.ONTHE_DATA");
+            if (marker < 0) {
+                continue;
+            }
+            int start = data.indexOf('{', marker);
+            int end = data.indexOf("};", start);
+            if (start >= 0 && end > start) {
+                return data.substring(start, end + 1);
+            }
+        }
+        return null;
     }
 
     /** Accepts a JSON array of strings or a single comma-separated string. */
@@ -122,7 +150,11 @@ public final class ArticlePageParser {
         try {
             return OffsetDateTime.parse(value.trim());
         } catch (DateTimeParseException e) {
-            return null;
+            try {
+                return OffsetDateTime.parse(value.trim(), java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME);
+            } catch (DateTimeParseException e2) {
+                return null;
+            }
         }
     }
 

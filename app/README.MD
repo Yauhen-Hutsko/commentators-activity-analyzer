@@ -94,3 +94,16 @@ Registration analytics
 5. Local backend without Docker: `mvn -pl tools install -DskipTests && cd app && mvn tomcat7:run -Dmaven.tomcat.port=8080`.
    Note: `tomcat7:run` serves `src/main/webapp` only, so use `npm run dev` for the React app in this mode.
    DB defaults: `jdbc:postgresql://localhost:5432/postgres`, OS user, no password, table `user_profiles_enriched`.
+
+Deleted articles finder (Internet Archive, no requests to onliner.by)
+1. Needs the `articles` table discovered first (`ArticlesCrawlerCli --discover-only` is enough).
+2. Run (without `-q`):
+   mvn -DskipTests -pl tools exec:java -Dexec.mainClass=com.hutsko.tools.WaybackDeletedCli -Dexec.args=""
+   Options: `--from YEAR` / `--to YEAR`, `--sections people`, `--pause-ms 4000` (archive.org throttles bursts),
+   `--scan-only`, `--snapshots-only`, `--rescan`, `--limit N` (trial runs of the page parsing).
+3. Phases (schema in `tools/src/main/resources/sql/wayback-schema.sql`, resumable):
+   - scan: one Wayback CDX query per section and month -> table `wayback_articles` (captures, last archived status);
+   - snapshots: title, authors, categories, post id, views parsed from the first archived copy of each deleted candidate.
+4. Results: view `deleted_articles` = archived alive (HTTP 200) but absent from the current sitemap.
+   View `sitemap_coverage` limits this to months the sitemap fully covers (tech/auto sitemaps are capped at 50k URLs).
+   A missing URL can also be a renamed slug; compare with the pre-crisis deletion rate (1-4% per month in early 2020).

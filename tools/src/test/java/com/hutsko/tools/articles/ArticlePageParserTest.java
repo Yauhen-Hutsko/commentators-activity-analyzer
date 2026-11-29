@@ -58,4 +58,22 @@ public class ArticlePageParserTest {
         Assert.assertNull(d.getViews());
         Assert.assertNull(d.getPageMetaJson());
     }
+
+    @Test
+    public void parse_reads_legacy_2020_layout() {
+        String page = "<html><head><meta property=\"og:title\" content=\"Old title\"></head><body>"
+                + "<div class=\"news-vote\" data-poll-id=\"1\" data-post-id=\"711615\"></div>"
+                + "<script>\n window.ONTHE_DATA = {\"page_type\":\"article\",\"article_authors\":[\"Настасья Занько\"],"
+                + "\"article_categories\":[\"ДЕНЬГИ\"],\"article_type\":\"longread\",\"article_word_count\":3208,"
+                + "\"article_publication_date\":\"Wed, 05 Feb 2020 08:00:56 +0300\"};\n</script>"
+                + "<span class=\"news_view_count\" news_id=\"711615\"></span></body></html>";
+
+        ArticleDetails d = ArticlePageParser.parse(page, URL);
+
+        Assert.assertEquals(Long.valueOf(711615), d.getPostId());
+        Assert.assertArrayEquals(new String[]{"Настасья Занько"}, d.getAuthors());
+        Assert.assertEquals("longread", d.getArticleType());
+        Assert.assertEquals(Integer.valueOf(3208), d.getWordCount());
+        Assert.assertEquals(OffsetDateTime.parse("2020-02-05T08:00:56+03:00"), d.getPublishedAt());
+    }
 }
