@@ -23,8 +23,8 @@ import java.util.List;
  * {@code GET /api/analytics/registrations?from=YYYY-MM&to=YYYY-MM} (both parameters optional, inclusive).
  */
 @WebServlet(name = "registrationsApi", urlPatterns = "/api/analytics/registrations")
-public class RegistrationsApiServlet extends HttpServlet {
-    private static final Logger log = LoggerFactory.getLogger(RegistrationsApiServlet.class);
+public class UserRegistrationsApiServlet extends HttpServlet {
+    private static final Logger log = LoggerFactory.getLogger(UserRegistrationsApiServlet.class);
     private final ObjectMapper mapper = new ObjectMapper();
     private transient ProfileAnalyticsRepository repository;
 
